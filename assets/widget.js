@@ -148,7 +148,7 @@
 
   /* conversation state */
   var S = {
-    mode: 'idle',          // idle | booking | afterhours | review | quiz | prepquiz | schedquiz | nutriquiz | recoveryquiz
+    mode: 'idle',          // idle | booking | afterhours | review | quiz | prepquiz | schedquiz | nutriquiz | recoveryquiz | trialquiz
     step: 0,
     booking: {},
     ah: {},
@@ -156,6 +156,7 @@
     prepquiz: {},
     nutriquiz: {},
     recoveryquiz: {},
+    trialquiz: {},
     lastTopic: null
   };
 
@@ -390,6 +391,7 @@
       { label: '&#128467; 60-sec schedule-fit quiz', value: 'schedule quiz' },
       { label: '&#129367; 60-sec nutrition quiz', value: 'nutrition quiz' },
       { label: '&#129496; 60-sec recovery quiz', value: 'recovery quiz' },
+      { label: '&#127915; 60-sec trial-class quiz', value: 'trial-class quiz' },
       { label: '&#128170; Programmes &amp; prices' },
       { label: '&#128197; Book a free discovery call' },
       { label: '&#127769; After-hours demo' },
@@ -977,6 +979,90 @@
     ]);
   }
 
+  /* ---------- 60-sec trial-class quiz (fleet sixth-quiz port, 2026-11-17, restaurant dessert / real-estate downsizing / hotel weekend pattern) ----------
+     HONESTY (hard rule): Kai NEVER invents availability, slots held, prices
+     beyond the demo prices already labelled on this page, results, or guarantees
+     — the quiz promises a personalized first-class plan built around the visitor's
+     class type + experience, and the coach confirms the details on the free
+     discovery call — no slot is held until the coach confirms it.
+     ROUTER AUDIT 2026-11-17: 'trial'/'class' appears NOWHERE in this file or
+     index.html as a router keyword, so no earlier branch matches
+     'trial-class quiz' — except the training quiz's word-start 'quiz' match, which
+     would hijack the chip value (real-estate 'buy'/'buyer' bug class, 2026-10-20)
+     — hence the trial-class trigger sits FIRST, before the recovery-quiz trigger.
+     Bare 'trial' / 'trial class' / 'first class' trigger nothing and reach the
+     graceful fallback; bare 'quiz' still starts the training quiz; 'prep quiz' /
+     'schedule quiz' / 'nutrition quiz' / 'recovery quiz' still start theirs.
+     Q1 chip 'HIIT & conditioning' contains 'condition' and Q1 chip 'Small-group
+     coaching' contains 'group' — both are safe because the mode dispatch above
+     the router sends quiz-mode input to trialClassQuizStep before any branch
+     is checked. */
+  var TRIAL_CLASSES = ['Strength training', 'HIIT & conditioning', 'Yoga & mobility', 'Small-group coaching'];
+  var TRIAL_EXPERIENCES = ['First time training', 'Some experience', 'Train regularly', 'Coming back after a break'];
+
+  function startTrialClassQuiz() {
+    S.mode = 'trialquiz'; S.step = 0; S.trialquiz = {};
+    return say('<b>&#127915; The 60-second trial-class quiz!</b><br><br>' +
+      'Two quick questions and I&rsquo;ll build your <b>trial-class profile</b> &mdash; then the coach puts together a <b>personalized first-class plan</b> built around the class type and the experience that fit you, so your first class feels like it was made for you. No spam, no guesswork.<br><br>' +
+      '<b>First: which class type are you trying?</b>',
+      TRIAL_CLASSES.map(function (c) { return { label: c }; }));
+  }
+
+  function trialClassQuizStep(text) {
+    var t = text.trim();
+    if (S.step === 0) {
+      S.trialquiz.cls = canonChoice(t, TRIAL_CLASSES); S.step = 1;
+      return say('Got it &mdash; <b>' + escapeHtml(S.trialquiz.cls) + '</b>. &#127915;<br><br><b>How much training experience do you have?</b>',
+        TRIAL_EXPERIENCES.map(function (x) { return { label: x }; }));
+    }
+    if (S.step === 1) {
+      S.trialquiz.exp = canonChoice(t, TRIAL_EXPERIENCES); S.step = 2;
+      return say('Noted &mdash; <b>' + escapeHtml(S.trialquiz.exp) + '</b> it is. &#127915;<br><br><b>What&rsquo;s your name</b> for the trial-class profile?');
+    }
+    if (S.step === 2) {
+      if (t.length < 2 || t.length > 40) {
+        return say('And your <b>name</b> for the trial-class profile?');
+      }
+      S.trialquiz.name = t; S.step = 3;
+      return say('Thanks, ' + escapeHtml(cap(t.split(' ')[0])) + '! And the best <b>number</b> to send your first-class plan to?');
+    }
+    if (S.step === 3) {
+      var digits = t.replace(/\D/g, '');
+      if (digits.length < 7) {
+        return say('Hmm, that doesn\'t look like a complete number &mdash; mind double-checking it? <i>(digits only is fine)</i>');
+      }
+      S.trialquiz.phone = t;
+      return finishTrialClassQuiz();
+    }
+  }
+
+  function finishTrialClassQuiz() {
+    var q = S.trialquiz;
+    saveLead({
+      name: q.name,
+      phone: q.phone,
+      topic: 'Trial-class quiz — qualified lead',
+      details: 'Class ' + q.cls + ' · Experience ' + q.exp,
+      source: 'trial-class quiz'
+    });
+    S.mode = 'idle'; S.step = 0; S.trialquiz = {};
+    return sayMany([
+      { html: '<b>&#9989; Quiz complete!</b> &#127915;<br><br>Here&rsquo;s your trial-class profile:' },
+      {
+        dash: [
+          ['Class', q.cls],
+          ['Experience', q.exp]
+        ]
+      },
+      {
+        html: 'The coach will put together your <b>personalized first-class plan</b> built around your class type and experience and send it to your number &mdash; and on the free discovery call the coach confirms the details with you, so your first class starts on the right foot. ' +
+          'No invented promises here &mdash; no slot is held until the coach confirms it with you. ' +
+          'That&rsquo;s the whole point &mdash; <b>every visitor becomes a coaching conversation</b>, not a lead lost to the next coach. Anything else I can help with?',
+        chips: defaultChips()
+      }
+    ]);
+  }
+
   /* ---------- main router ---------- */
   function route(text) {
     var t = text.toLowerCase().trim();
@@ -988,8 +1074,16 @@
     if (S.mode === 'schedquiz') return schedQuizStep(text);
     if (S.mode === 'nutriquiz') return nutriQuizStep(text);
     if (S.mode === 'recoveryquiz') return recoveryQuizStep(text);
+    if (S.mode === 'trialquiz') return trialClassQuizStep(text);
     if (S.mode === 'review' && S.step === 1) return reviewStep(text);
 
+    /* 60-sec trial-class quiz: trigger FIRST, before the recovery-quiz trigger
+       (word-start 'quiz' would hijack the 'trial-class quiz' chip value) and
+       before every other branch — 'trial'/'class' matches no router keyword, so
+       bare 'trial' / 'trial class' / 'first class' still reach the graceful
+       fallback; only the full phrase 'trial-class quiz' (or 'trial class quiz')
+       starts the quiz. */
+    if (has(t, 'trial-class quiz', 'trial class quiz')) return startTrialClassQuiz();
     /* 60-sec recovery quiz: trigger FIRST, before the nutrition-quiz trigger
        (word-start 'quiz' would hijack the 'recovery quiz' chip value) and
        before every other branch — 'recovery' matches no router keyword, so
