@@ -148,7 +148,7 @@
 
   /* conversation state */
   var S = {
-    mode: 'idle',          // idle | booking | afterhours | review | quiz | prepquiz | schedquiz | nutriquiz | recoveryquiz | trialquiz
+    mode: 'idle',          // idle | booking | afterhours | review | quiz | prepquiz | schedquiz | nutriquiz | recoveryquiz | trialquiz | goalquiz
     step: 0,
     booking: {},
     ah: {},
@@ -157,6 +157,7 @@
     nutriquiz: {},
     recoveryquiz: {},
     trialquiz: {},
+    goalquiz: {},
     lastTopic: null
   };
 
@@ -392,6 +393,7 @@
       { label: '&#129367; 60-sec nutrition quiz', value: 'nutrition quiz' },
       { label: '&#129496; 60-sec recovery quiz', value: 'recovery quiz' },
       { label: '&#127915; 60-sec trial-class quiz', value: 'trial-class quiz' },
+      { label: '&#127919; 60-sec goal quiz', value: 'goal quiz' },
       { label: '&#128170; Programmes &amp; prices' },
       { label: '&#128197; Book a free discovery call' },
       { label: '&#127769; After-hours demo' },
@@ -1063,6 +1065,96 @@
     ]);
   }
 
+  /* ---------- 60-sec fitness-goal quiz (fleet seventh-quiz port, 2026-11-23, restaurant dessert / real-estate downsizing / hotel weekend pattern) ----------
+     HONESTY (hard rule): Kai NEVER invents availability, slots held, prices
+     beyond the demo prices already labelled on this page, results, or guarantees
+     — the quiz promises a personalized goal plan built around the visitor's
+     fitness goal + timeline, and the coach confirms the details on the free
+     discovery call — no slot is held until the coach confirms it.
+     ROUTER AUDIT 2026-11-23 (node simulation of has() over every router branch,
+     in router order, before the trigger was written): 'goal quiz' matches NO
+     branch before the training quiz — 'goal' is not a router keyword anywhere
+     (grep: only flow-internal uses in bookingStep / quiz copy / page copy), and
+     none of the trial / recovery / nutrition / prep / schedule / booking
+     ('book'/'consult'/'schedul'/'join'/'get started') / after-hours / review
+     keywords word-start-match it — EXCEPT the training quiz's word-start 'quiz'
+     match, which would hijack the chip value (real-estate 'buy'/'buyer' bug
+     class, 2026-10-20) — hence the goal trigger sits FIRST, before the
+     trial-class trigger. Bare 'goal' / 'my goal is to lose weight' match
+     nothing and reach the graceful fallback; bare 'quiz' still starts the
+     training quiz; 'prep quiz' / 'schedule quiz' / 'nutrition quiz' /
+     'recovery quiz' / 'trial-class quiz' still start theirs; 'quiz about my
+     goal' (reversed phrase) starts the training quiz — only the exact phrase
+     'goal quiz' starts this quiz. Q2 chip 'No rush — just getting started'
+     contains 'getting started', not the booking keyword 'get started', and is
+     safe either way because the mode dispatch above the router sends quiz-mode
+     input to goalQuizStep before any branch is checked. */
+  var GOAL_GOALS = ['Lose weight', 'Build muscle', 'Get stronger', 'Stay consistent & healthy'];
+  var GOAL_TIMELINES = ['This month', 'In the next 3 months', 'In the next 6 months', 'No rush — just getting started'];
+
+  function startGoalQuiz() {
+    S.mode = 'goalquiz'; S.step = 0; S.goalquiz = {};
+    return say('<b>&#127919; The 60-second fitness-goal quiz!</b><br><br>' +
+      'Two quick questions and I&rsquo;ll build your <b>goal profile</b> &mdash; then the coach puts together a <b>personalized goal plan</b> built around your fitness goal and the timeline that fits your life, so your training has a clear target from day one. No spam, no guesswork.<br><br>' +
+      '<b>First: what&rsquo;s your fitness goal?</b>',
+      GOAL_GOALS.map(function (c) { return { label: c }; }));
+  }
+
+  function goalQuizStep(text) {
+    var t = text.trim();
+    if (S.step === 0) {
+      S.goalquiz.goal = canonChoice(t, GOAL_GOALS); S.step = 1;
+      return say('Got it &mdash; <b>' + escapeHtml(S.goalquiz.goal) + '</b>. &#127919;<br><br><b>When</b> do you want to get there?',
+        GOAL_TIMELINES.map(function (x) { return { label: x }; }));
+    }
+    if (S.step === 1) {
+      S.goalquiz.timeline = canonChoice(t, GOAL_TIMELINES); S.step = 2;
+      return say('Noted &mdash; <b>' + escapeHtml(S.goalquiz.timeline) + '</b> it is. &#127919;<br><br><b>What&rsquo;s your name</b> for the goal profile?');
+    }
+    if (S.step === 2) {
+      if (t.length < 2 || t.length > 40) {
+        return say('And your <b>name</b> for the goal profile?');
+      }
+      S.goalquiz.name = t; S.step = 3;
+      return say('Thanks, ' + escapeHtml(cap(t.split(' ')[0])) + '! And the best <b>number</b> to send your goal plan to?');
+    }
+    if (S.step === 3) {
+      var digits = t.replace(/\D/g, '');
+      if (digits.length < 7) {
+        return say('Hmm, that doesn\'t look like a complete number &mdash; mind double-checking it? <i>(digits only is fine)</i>');
+      }
+      S.goalquiz.phone = t;
+      return finishGoalQuiz();
+    }
+  }
+
+  function finishGoalQuiz() {
+    var q = S.goalquiz;
+    saveLead({
+      name: q.name,
+      phone: q.phone,
+      topic: 'Fitness-goal quiz — qualified lead',
+      details: 'Goal ' + q.goal + ' · Timeline ' + q.timeline,
+      source: 'goal quiz'
+    });
+    S.mode = 'idle'; S.step = 0; S.goalquiz = {};
+    return sayMany([
+      { html: '<b>&#9989; Quiz complete!</b> &#127919;<br><br>Here&rsquo;s your goal profile:' },
+      {
+        dash: [
+          ['Goal', q.goal],
+          ['Timeline', q.timeline]
+        ]
+      },
+      {
+        html: 'The coach will put together your <b>personalized goal plan</b> built around your goal and timeline and send it to your number &mdash; and on the free discovery call the coach confirms the details with you, so your plan fits your life instead of fighting it. ' +
+          'No invented promises here &mdash; no slot is held until the coach confirms it with you. ' +
+          'That&rsquo;s the whole point &mdash; <b>every visitor becomes a coaching conversation</b>, not a lead lost to the next coach. Anything else I can help with?',
+        chips: defaultChips()
+      }
+    ]);
+  }
+
   /* ---------- main router ---------- */
   function route(text) {
     var t = text.toLowerCase().trim();
@@ -1075,8 +1167,15 @@
     if (S.mode === 'nutriquiz') return nutriQuizStep(text);
     if (S.mode === 'recoveryquiz') return recoveryQuizStep(text);
     if (S.mode === 'trialquiz') return trialClassQuizStep(text);
+    if (S.mode === 'goalquiz') return goalQuizStep(text);
     if (S.mode === 'review' && S.step === 1) return reviewStep(text);
 
+    /* 60-sec fitness-goal quiz: trigger FIRST, before the trial-class trigger
+       (word-start 'quiz' would hijack the 'goal quiz' chip value) and before
+       every other branch — 'goal' matches no router keyword, so bare 'goal'
+       still reaches the graceful fallback; only the full phrase 'goal quiz'
+       starts the quiz. See the ROUTER AUDIT in the goal-quiz section above. */
+    if (has(t, 'goal quiz')) return startGoalQuiz();
     /* 60-sec trial-class quiz: trigger FIRST, before the recovery-quiz trigger
        (word-start 'quiz' would hijack the 'trial-class quiz' chip value) and
        before every other branch — 'trial'/'class' matches no router keyword, so

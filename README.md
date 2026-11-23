@@ -11,7 +11,7 @@ Delivered link:
 `?biz=Hessey%20Performance&tagline=QuotaFit%20Code` on the live URL
 (plus `city`, `phone`, `addr`, `services`, `hours` as needed).
 
-## The six flows (all live in the chat widget)
+## The seven flows (all live in the chat widget)
 
 1. **Programmes & pricing Q&A** — 1:1 coaching $249/mo, 12-Week Signature Programme
    $599, Hybrid $349/mo, Small-Group (max 6) $149/mo, Nutrition Check-Ins add-on
@@ -51,6 +51,23 @@ Delivered link:
    training quiz's word-start "quiz" match — hence the trigger sits FIRST,
    before the recovery-quiz trigger; bare "trial" / "trial class" /
    "first class" reach the graceful fallback.
+7. **60-sec fitness-goal quiz** (added 2026-11-23, restaurant dessert /
+   real-estate downsizing / hotel weekend pattern) — 🎯 chip or
+   "goal quiz": fitness goal (Lose weight / Build muscle / Get stronger /
+   Stay consistent & healthy) → timeline (This month / In the next 3 months /
+   In the next 6 months / No rush — just getting started) → name (2–40 chars)
+   → phone (`digits.length < 7` rejects "notaphone") → "✅ Quiz complete!"
+   goal profile card (Goal/Timeline) + lead saved to the inbox as
+   "Fitness-goal quiz — qualified lead" (source: goal quiz). Kai promises a
+   personalized goal plan only, confirmed on the free discovery call — no
+   invented availability, slots held, prices beyond the page's labelled demo
+   prices, results, or guarantees. Router audit 2026-11-23 (node simulation of
+   `has()` over every router branch, in router order): "goal quiz" matches no
+   branch before the training quiz — "goal" is not a router keyword anywhere —
+   except the training quiz's word-start "quiz" match, hence the trigger sits
+   FIRST, before the trial-class trigger; bare "goal" / "my goal is to lose
+   weight" reach the graceful fallback; "quiz about my goal" (reversed phrase)
+   still starts the training quiz.
 
 ## Honesty standard
 
@@ -64,7 +81,7 @@ Delivered link:
 ## Files
 
 - `index.html` — VoltHaus site + widget markup
-- `assets/widget.js` — Kai's brain (router, 6 flows, leads → localStorage, `window.__maya` test hooks)
+- `assets/widget.js` — Kai's brain (router, 7 flows, leads → localStorage, `window.__maya` test hooks)
 - `assets/style.css` — charcoal + volt-green fleet palette
 - `og-preview.jpg` — 1200×630 link-share card
 
