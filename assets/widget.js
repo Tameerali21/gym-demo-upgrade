@@ -148,7 +148,7 @@
 
   /* conversation state */
   var S = {
-    mode: 'idle',          // idle | booking | afterhours | review | quiz | prepquiz | schedquiz | nutriquiz | recoveryquiz | trialquiz | goalquiz
+    mode: 'idle',          // idle | booking | afterhours | review | quiz | prepquiz | schedquiz | nutriquiz | recoveryquiz | trialquiz | goalquiz | strengthquiz
     step: 0,
     booking: {},
     ah: {},
@@ -158,6 +158,7 @@
     recoveryquiz: {},
     trialquiz: {},
     goalquiz: {},
+    strengthquiz: {},
     lastTopic: null
   };
 
@@ -394,6 +395,7 @@
       { label: '&#129496; 60-sec recovery quiz', value: 'recovery quiz' },
       { label: '&#127915; 60-sec trial-class quiz', value: 'trial-class quiz' },
       { label: '&#127919; 60-sec goal quiz', value: 'goal quiz' },
+      { label: '&#127947; 60-sec strength quiz', value: 'strength quiz' },
       { label: '&#128170; Programmes &amp; prices' },
       { label: '&#128197; Book a free discovery call' },
       { label: '&#127769; After-hours demo' },
@@ -1155,6 +1157,97 @@
     ]);
   }
 
+  /* ---------- 60-sec strength quiz (fleet eighth-quiz port, 2026-12-05, restaurant / real-estate / hotel pattern) ----------
+     HONESTY (hard rule): Kai NEVER invents availability, slots held, prices
+     beyond the demo prices already labelled on this page, results, or guarantees
+     — the quiz promises a personalized strength plan built around the visitor's
+     strength level + focus, and the coach confirms the details on the free
+     discovery call — no slot is held until the coach confirms it.
+     ROUTER AUDIT 2026-12-05 (node simulation of has() over every router branch,
+     in router order, before the trigger was written): 'strength quiz' matches NO
+     branch before the training quiz — 'strength' is not a router keyword anywhere
+     (grep: only flow-internal uses in bookingStep, TRIAL_CLASSES 'Strength
+     training', GOAL_GOALS 'Get stronger'), and none of the goal / trial /
+     recovery / nutrition / prep / schedule / booking ('book'/'consult'/
+     'schedul'/'join'/'get started') / after-hours / review keywords
+     word-start-match it — EXCEPT the training quiz's word-start 'quiz'
+     match, which would hijack the chip value (real-estate 'buy'/'buyer' bug
+     class, 2026-10-20) — hence the strength trigger sits FIRST, before the
+     goal-quiz trigger. Bare 'strength' / 'strength training' / 'i want to get
+     stronger' match nothing and reach the graceful fallback; bare 'quiz' still
+     starts the training quiz; 'goal quiz' / 'trial-class quiz' / 'prep quiz' /
+     'schedule quiz' / 'nutrition quiz' / 'recovery quiz' still start theirs;
+     'quiz about strength' (reversed phrase) starts the training quiz — only the
+     exact phrase 'strength quiz' starts this quiz. Q1 chip 'Just starting out'
+     contains 'starting', not the booking keyword 'get started', and is safe
+     either way because the mode dispatch above the router sends quiz-mode
+     input to strengthQuizStep before any branch is checked. */
+  var STRENGTH_LEVELS = ['Just starting out', 'Some experience', 'Training regularly', 'Advanced lifter'];
+  var STRENGTH_FOCUS = ['Barbell lifts', 'Bodyweight strength', 'Power & speed', 'All-round strength'];
+
+  function startStrengthQuiz() {
+    S.mode = 'strengthquiz'; S.step = 0; S.strengthquiz = {};
+    return say('<b>&#127947; The 60-second strength quiz!</b><br><br>' +
+      'Two quick questions and I&rsquo;ll build your <b>strength profile</b> &mdash; then the coach puts together a <b>personalized strength plan</b> built around your strength level and the training style that fits you, so your lifting has a clear target from day one. No spam, no guesswork.<br><br>' +
+      '<b>First: what&rsquo;s your strength level right now?</b>',
+      STRENGTH_LEVELS.map(function (c) { return { label: c }; }));
+  }
+
+  function strengthQuizStep(text) {
+    var t = text.trim();
+    if (S.step === 0) {
+      S.strengthquiz.level = canonChoice(t, STRENGTH_LEVELS); S.step = 1;
+      return say('Got it &mdash; <b>' + escapeHtml(S.strengthquiz.level) + '</b>. &#127947;<br><br><b>What kind of strength training</b> interests you most?',
+        STRENGTH_FOCUS.map(function (x) { return { label: x }; }));
+    }
+    if (S.step === 1) {
+      S.strengthquiz.focus = canonChoice(t, STRENGTH_FOCUS); S.step = 2;
+      return say('Noted &mdash; <b>' + escapeHtml(S.strengthquiz.focus) + '</b> it is. &#127947;<br><br><b>What&rsquo;s your name</b> for the strength profile?');
+    }
+    if (S.step === 2) {
+      if (t.length < 2 || t.length > 40) {
+        return say('And your <b>name</b> for the strength profile?');
+      }
+      S.strengthquiz.name = t; S.step = 3;
+      return say('Thanks, ' + escapeHtml(cap(t.split(' ')[0])) + '! And the best <b>number</b> to send your strength plan to?');
+    }
+    if (S.step === 3) {
+      var digits = t.replace(/\D/g, '');
+      if (digits.length < 7) {
+        return say('Hmm, that doesn\'t look like a complete number &mdash; mind double-checking it? <i>(digits only is fine)</i>');
+      }
+      S.strengthquiz.phone = t;
+      return finishStrengthQuiz();
+    }
+  }
+
+  function finishStrengthQuiz() {
+    var q = S.strengthquiz;
+    saveLead({
+      name: q.name,
+      phone: q.phone,
+      topic: 'Strength quiz — qualified lead',
+      details: 'Level ' + q.level + ' · Focus ' + q.focus,
+      source: 'strength quiz'
+    });
+    S.mode = 'idle'; S.step = 0; S.strengthquiz = {};
+    return sayMany([
+      { html: '<b>&#9989; Quiz complete!</b> &#127947;<br><br>Here&rsquo;s your strength profile:' },
+      {
+        dash: [
+          ['Level', q.level],
+          ['Focus', q.focus]
+        ]
+      },
+      {
+        html: 'The coach will put together your <b>personalized strength plan</b> built around your level and focus and send it to your number &mdash; and on the free discovery call the coach confirms the details with you, so your plan fits your life instead of fighting it. ' +
+          'No invented promises here &mdash; no slot is held until the coach confirms it with you. ' +
+          'That&rsquo;s the whole point &mdash; <b>every visitor becomes a coaching conversation</b>, not a lead lost to the next coach. Anything else I can help with?',
+        chips: defaultChips()
+      }
+    ]);
+  }
+
   /* ---------- main router ---------- */
   function route(text) {
     var t = text.toLowerCase().trim();
@@ -1168,8 +1261,15 @@
     if (S.mode === 'recoveryquiz') return recoveryQuizStep(text);
     if (S.mode === 'trialquiz') return trialClassQuizStep(text);
     if (S.mode === 'goalquiz') return goalQuizStep(text);
+    if (S.mode === 'strengthquiz') return strengthQuizStep(text);
     if (S.mode === 'review' && S.step === 1) return reviewStep(text);
 
+    /* 60-sec strength quiz: trigger FIRST, before the goal-quiz trigger
+       (word-start 'quiz' would hijack the 'strength quiz' chip value) and before
+       every other branch — 'strength' matches no router keyword, so bare 'strength'
+       still reaches the graceful fallback; only the full phrase 'strength quiz'
+       starts the quiz. See the ROUTER AUDIT in the strength-quiz section above. */
+    if (has(t, 'strength quiz')) return startStrengthQuiz();
     /* 60-sec fitness-goal quiz: trigger FIRST, before the trial-class trigger
        (word-start 'quiz' would hijack the 'goal quiz' chip value) and before
        every other branch — 'goal' matches no router keyword, so bare 'goal'
