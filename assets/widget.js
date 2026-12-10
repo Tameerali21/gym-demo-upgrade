@@ -148,7 +148,7 @@
 
   /* conversation state */
   var S = {
-    mode: 'idle',          // idle | booking | afterhours | review | quiz | prepquiz | schedquiz | nutriquiz | recoveryquiz | trialquiz | goalquiz | strengthquiz
+    mode: 'idle',          // idle | booking | afterhours | review | quiz | prepquiz | schedquiz | nutriquiz | recoveryquiz | trialquiz | goalquiz | strengthquiz | competitionquiz
     step: 0,
     booking: {},
     ah: {},
@@ -159,6 +159,7 @@
     trialquiz: {},
     goalquiz: {},
     strengthquiz: {},
+    competitionquiz: {},
     lastTopic: null
   };
 
@@ -396,6 +397,7 @@
       { label: '&#127915; 60-sec trial-class quiz', value: 'trial-class quiz' },
       { label: '&#127919; 60-sec goal quiz', value: 'goal quiz' },
       { label: '&#127947; 60-sec strength quiz', value: 'strength quiz' },
+      { label: '&#127942; 60-sec competition quiz', value: 'competition quiz' },
       { label: '&#128170; Programmes &amp; prices' },
       { label: '&#128197; Book a free discovery call' },
       { label: '&#127769; After-hours demo' },
@@ -1248,6 +1250,103 @@
     ]);
   }
 
+  /* ---------- 60-sec competition quiz (ninth-quiz port, 2026-12-10, strength-quiz pattern) ----------
+     Grounded in this page's real "Competition Prep" programme card (advanced
+     track: peak-week planning, posing check-ins, show-day support).
+     HONESTY (hard rule): Kai NEVER invents prices, placings, outcomes, show
+     dates, availability, slots held, results, or guarantees — the quiz
+     promises a personalized competition-prep plan built around the visitor's
+     stage experience + show timeline, and the coach confirms the details on
+     the free discovery call — no slot is held until the coach confirms it.
+     ROUTER AUDIT 2026-12-10 (has() word-start semantics checked over every
+     router branch, in router order, before the trigger was written):
+     'competition quiz' matches NO branch before the training quiz — bare
+     'competition' is not a router keyword anywhere (the compHtml branch keys
+     on 'competition prep' / 'comp prep' / 'show prep' / 'bodybuilding show' /
+     'peak week', none of which word-start-matches 'competition quiz'; the
+     only other 'competition' use is flow-internal in bookingStep's goal
+     mapping, unreachable from the idle router), and none of the strength /
+     goal / trial / recovery / nutrition / prep / schedule / booking ('book'/
+     'consult'/'schedul'/'join'/'get started') / after-hours / review keywords
+     word-start-match it — EXCEPT the training quiz's word-start 'quiz' match,
+     which would hijack the chip value — hence the competition trigger sits
+     FIRST, before the strength-quiz trigger. No aliases: bare 'competition'
+     still reaches the graceful fallback; 'competition prep' / 'comp prep' /
+     'peak week' still reach the compHtml info branch (they contain no 'quiz',
+     so the new trigger cannot capture them); bare 'quiz' still starts the
+     training quiz; 'strength quiz' / 'goal quiz' / 'trial-class quiz' /
+     'prep quiz' / 'schedule quiz' / 'nutrition quiz' / 'recovery quiz' still
+     start theirs; 'quiz about competition' (reversed phrase) starts the
+     training quiz — only the exact phrase 'competition quiz' starts this
+     quiz. Q1/Q2 chips ('First show ever', 'Show in under 12 weeks', ...) are
+     safe either way because the mode dispatch above the router sends
+     quiz-mode input to competitionQuizStep before any branch is checked. */
+  var COMPETITION_EXPERIENCE = ['First show ever', 'Competed before', 'Off-season now', 'Just exploring'];
+  var COMPETITION_TIMELINE = ['Show in under 12 weeks', 'Show in 3-6 months', 'No show picked yet', 'Just planning ahead'];
+
+  function startCompetitionQuiz() {
+    S.mode = 'competitionquiz'; S.step = 0; S.competitionquiz = {};
+    return say('<b>&#127942; The 60-second competition quiz!</b><br><br>' +
+      'Two quick questions and I&rsquo;ll build your <b>competition profile</b> &mdash; then the coach puts together a <b>personalized competition-prep plan</b> built around your stage experience and your timeline to show day, so your prep has a clear target from day one. No spam, no guesswork.<br><br>' +
+      '<b>First: what&rsquo;s your competition experience so far?</b>',
+      COMPETITION_EXPERIENCE.map(function (c) { return { label: c }; }));
+  }
+
+  function competitionQuizStep(text) {
+    var t = text.trim();
+    if (S.step === 0) {
+      S.competitionquiz.experience = canonChoice(t, COMPETITION_EXPERIENCE); S.step = 1;
+      return say('Got it &mdash; <b>' + escapeHtml(S.competitionquiz.experience) + '</b>. &#127942;<br><br><b>What&rsquo;s your show timeline</b> looking like?',
+        COMPETITION_TIMELINE.map(function (x) { return { label: x }; }));
+    }
+    if (S.step === 1) {
+      S.competitionquiz.timeline = canonChoice(t, COMPETITION_TIMELINE); S.step = 2;
+      return say('Noted &mdash; <b>' + escapeHtml(S.competitionquiz.timeline) + '</b> it is. &#127942;<br><br><b>What&rsquo;s your name</b> for the competition profile?');
+    }
+    if (S.step === 2) {
+      if (t.length < 2 || t.length > 40) {
+        return say('And your <b>name</b> for the competition profile?');
+      }
+      S.competitionquiz.name = t; S.step = 3;
+      return say('Thanks, ' + escapeHtml(cap(t.split(' ')[0])) + '! And the best <b>number</b> to send your competition-prep plan to?');
+    }
+    if (S.step === 3) {
+      var digits = t.replace(/\D/g, '');
+      if (digits.length < 7) {
+        return say('Hmm, that doesn\'t look like a complete number &mdash; mind double-checking it? <i>(digits only is fine)</i>');
+      }
+      S.competitionquiz.phone = t;
+      return finishCompetitionQuiz();
+    }
+  }
+
+  function finishCompetitionQuiz() {
+    var q = S.competitionquiz;
+    saveLead({
+      name: q.name,
+      phone: q.phone,
+      topic: 'Competition quiz — qualified lead',
+      details: 'Experience ' + q.experience + ' · Timeline ' + q.timeline,
+      source: 'competition quiz'
+    });
+    S.mode = 'idle'; S.step = 0; S.competitionquiz = {};
+    return sayMany([
+      { html: '<b>&#9989; Quiz complete!</b> &#127942;<br><br>Here&rsquo;s your competition profile:' },
+      {
+        dash: [
+          ['Experience', q.experience],
+          ['Timeline', q.timeline]
+        ]
+      },
+      {
+        html: 'The coach will put together your <b>personalized competition-prep plan</b> built around your experience and timeline and send it to your number &mdash; and on the free discovery call the coach confirms the details with you, so your prep fits your life instead of fighting it. ' +
+          'No invented promises here &mdash; no slot is held until the coach confirms it with you. ' +
+          'That&rsquo;s the whole point &mdash; <b>every visitor becomes a coaching conversation</b>, not a lead lost to the next coach. Anything else I can help with?',
+        chips: defaultChips()
+      }
+    ]);
+  }
+
   /* ---------- main router ---------- */
   function route(text) {
     var t = text.toLowerCase().trim();
@@ -1262,8 +1361,17 @@
     if (S.mode === 'trialquiz') return trialClassQuizStep(text);
     if (S.mode === 'goalquiz') return goalQuizStep(text);
     if (S.mode === 'strengthquiz') return strengthQuizStep(text);
+    if (S.mode === 'competitionquiz') return competitionQuizStep(text);
     if (S.mode === 'review' && S.step === 1) return reviewStep(text);
 
+    /* 60-sec competition quiz: trigger FIRST, before the strength-quiz trigger
+       (word-start 'quiz' would hijack the 'competition quiz' chip value) and
+       before every other branch — bare 'competition' matches no router keyword
+       and still reaches the graceful fallback, while 'competition prep' /
+       'comp prep' / 'peak week' still reach compHtml; only the full phrase
+       'competition quiz' starts the quiz. See the ROUTER AUDIT in the
+       competition-quiz section above. */
+    if (has(t, 'competition quiz')) return startCompetitionQuiz();
     /* 60-sec strength quiz: trigger FIRST, before the goal-quiz trigger
        (word-start 'quiz' would hijack the 'strength quiz' chip value) and before
        every other branch — 'strength' matches no router keyword, so bare 'strength'
