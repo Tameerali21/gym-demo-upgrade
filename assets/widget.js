@@ -148,7 +148,7 @@
 
   /* conversation state */
   var S = {
-    mode: 'idle',          // idle | booking | afterhours | review | quiz | prepquiz | schedquiz | nutriquiz | recoveryquiz | trialquiz | goalquiz | strengthquiz | competitionquiz
+    mode: 'idle',          // idle | booking | afterhours | review | quiz | prepquiz | schedquiz | nutriquiz | recoveryquiz | trialquiz | goalquiz | strengthquiz | competitionquiz | signaturequiz
     step: 0,
     booking: {},
     ah: {},
@@ -160,6 +160,7 @@
     goalquiz: {},
     strengthquiz: {},
     competitionquiz: {},
+    signaturequiz: {},
     lastTopic: null
   };
 
@@ -398,6 +399,7 @@
       { label: '&#127919; 60-sec goal quiz', value: 'goal quiz' },
       { label: '&#127947; 60-sec strength quiz', value: 'strength quiz' },
       { label: '&#127942; 60-sec competition quiz', value: 'competition quiz' },
+      { label: '&#128293; 60-sec signature quiz', value: 'signature quiz' },
       { label: '&#128170; Programmes &amp; prices' },
       { label: '&#128197; Book a free discovery call' },
       { label: '&#127769; After-hours demo' },
@@ -1347,6 +1349,100 @@
     ]);
   }
 
+
+  /* ---------- 60-sec signature quiz (tenth-quiz port, 2026-12-15, competition-quiz pattern) ----------
+     Grounded in this page's real "12-Week Signature Programme" flagship card
+     (full training block, nutrition targets from week 1, weekly check-ins).
+     HONESTY (hard rule): Kai NEVER invents prices (the $599 demo price is NOT
+     quoted in this quiz), outcomes, weight-loss numbers, guarantees,
+     availability, slots held, or start dates — the quiz promises a
+     personalized signature-programme plan built around the visitor's focus
+     + readiness, and the coach confirms the details on the free discovery
+     call — no slot is held until the coach confirms it.
+     ROUTER AUDIT 2026-12-15 (has() word-start semantics checked over every
+     router branch, in router order, before the trigger was written):
+     'signature quiz' contains TWO hijack risks — the training quiz's
+     word-start 'quiz' match AND the existing signatureHtml info branch keyed
+     on 'signature' / '12 week' / '12-week' / 'flagship' — hence the
+     signature trigger sits FIRST among quiz triggers, before the competition
+     trigger and before every other branch. No aliases: bare 'signature',
+     '12-week', '12 week' and 'flagship' still reach the signatureHtml info
+     answer (they contain no 'quiz', so the new trigger cannot capture them);
+     bare 'quiz' still starts the training quiz; 'competition quiz' /
+     'strength quiz' / 'goal quiz' / 'trial-class quiz' / 'prep quiz' /
+     'schedule quiz' / 'nutrition quiz' / 'recovery quiz' still start theirs;
+     'quiz about signature' (reversed phrase) starts the training quiz —
+     only the exact phrase 'signature quiz' starts this quiz. Q1/Q2 chips
+     ('Build a routine', 'Push performance', 'Ready now', ...) contain zero
+     router keywords and are safe either way because the mode dispatch above
+     the router sends quiz-mode input to signatureQuizStep before any branch
+     is checked. */
+  var SIGNATURE_FOCUS = ['Build a routine', 'Push performance', 'Change body composition', 'Just exploring'];
+  var SIGNATURE_READINESS = ['Ready now', 'In a few weeks', 'Next month', 'Just planning ahead'];
+
+  function startSignatureQuiz() {
+    S.mode = 'signaturequiz'; S.step = 0; S.signaturequiz = {};
+    return say('<b>&#128293; The 60-second signature quiz!</b><br><br>' +
+      'Two quick questions and I&rsquo;ll build your <b>signature profile</b> &mdash; then the coach puts together a <b>personalized signature-programme plan</b> built around what you want the 12 weeks to focus on and how ready you are to start, so the block fits your life from day one. No spam, no guesswork.<br><br>' +
+      '<b>First: what would you want the 12 weeks to focus on?</b>',
+      SIGNATURE_FOCUS.map(function (c) { return { label: c }; }));
+  }
+
+  function signatureQuizStep(text) {
+    var t = text.trim();
+    if (S.step === 0) {
+      S.signaturequiz.focus = canonChoice(t, SIGNATURE_FOCUS); S.step = 1;
+      return say('Got it &mdash; <b>' + escapeHtml(S.signaturequiz.focus) + '</b>. &#128293;<br><br><b>How ready are you</b> to start a focused block?',
+        SIGNATURE_READINESS.map(function (x) { return { label: x }; }));
+    }
+    if (S.step === 1) {
+      S.signaturequiz.readiness = canonChoice(t, SIGNATURE_READINESS); S.step = 2;
+      return say('Noted &mdash; <b>' + escapeHtml(S.signaturequiz.readiness) + '</b> it is. &#128293;<br><br><b>What&rsquo;s your name</b> for the signature profile?');
+    }
+    if (S.step === 2) {
+      if (t.length < 2 || t.length > 40) {
+        return say('And your <b>name</b> for the signature profile?');
+      }
+      S.signaturequiz.name = t; S.step = 3;
+      return say('Thanks, ' + escapeHtml(cap(t.split(' ')[0])) + '! And the best <b>number</b> to send your signature-programme plan to?');
+    }
+    if (S.step === 3) {
+      var digits = t.replace(/\D/g, '');
+      if (digits.length < 7) {
+        return say('Hmm, that doesn\'t look like a complete number &mdash; mind double-checking it? <i>(digits only is fine)</i>');
+      }
+      S.signaturequiz.phone = t;
+      return finishSignatureQuiz();
+    }
+  }
+
+  function finishSignatureQuiz() {
+    var q = S.signaturequiz;
+    saveLead({
+      name: q.name,
+      phone: q.phone,
+      topic: 'Signature quiz — qualified lead',
+      details: 'Focus ' + q.focus + ' · Readiness ' + q.readiness,
+      source: 'signature quiz'
+    });
+    S.mode = 'idle'; S.step = 0; S.signaturequiz = {};
+    return sayMany([
+      { html: '<b>&#9989; Quiz complete!</b> &#128293;<br><br>Here&rsquo;s your signature profile:' },
+      {
+        dash: [
+          ['Focus', q.focus],
+          ['Readiness', q.readiness]
+        ]
+      },
+      {
+        html: 'The coach will put together your <b>personalized signature-programme plan</b> built around your focus and readiness and send it to your number &mdash; and on the free discovery call the coach confirms the details with you, so your plan fits your life instead of fighting it. ' +
+          'No invented promises here &mdash; no slot is held until the coach confirms it with you. ' +
+          'That&rsquo;s the whole point &mdash; <b>every visitor becomes a coaching conversation</b>, not a lead lost to the next coach. Anything else I can help with?',
+        chips: defaultChips()
+      }
+    ]);
+  }
+
   /* ---------- main router ---------- */
   function route(text) {
     var t = text.toLowerCase().trim();
@@ -1362,9 +1458,18 @@
     if (S.mode === 'goalquiz') return goalQuizStep(text);
     if (S.mode === 'strengthquiz') return strengthQuizStep(text);
     if (S.mode === 'competitionquiz') return competitionQuizStep(text);
+    if (S.mode === 'signaturequiz') return signatureQuizStep(text);
     if (S.mode === 'review' && S.step === 1) return reviewStep(text);
 
-    /* 60-sec competition quiz: trigger FIRST, before the strength-quiz trigger
+    /* 60-sec signature quiz: trigger FIRST among quiz triggers, before the
+       competition-quiz trigger (word-start 'quiz' would hijack the
+       'signature quiz' chip value) and before the signatureHtml info branch
+       ('signature' keyword) — bare 'signature' / '12-week' / '12 week' /
+       'flagship' still reach signatureHtml; only the full phrase
+       'signature quiz' starts the quiz. See the ROUTER AUDIT in the
+       signature-quiz section above. */
+    if (has(t, 'signature quiz')) return startSignatureQuiz();
+    /* 60-sec competition quiz: trigger before the strength-quiz trigger
        (word-start 'quiz' would hijack the 'competition quiz' chip value) and
        before every other branch — bare 'competition' matches no router keyword
        and still reaches the graceful fallback, while 'competition prep' /
