@@ -400,6 +400,7 @@
       { label: '&#127947; 60-sec strength quiz', value: 'strength quiz' },
       { label: '&#127942; 60-sec competition quiz', value: 'competition quiz' },
       { label: '&#128293; 60-sec signature quiz', value: 'signature quiz' },
+      { label: '&#9889; 60-sec hybrid quiz', value: 'hybrid quiz' },
       { label: '&#128170; Programmes &amp; prices' },
       { label: '&#128197; Book a free discovery call' },
       { label: '&#127769; After-hours demo' },
@@ -1443,6 +1444,117 @@
     ]);
   }
 
+  /* ---------- 60-sec hybrid quiz (eleventh-quiz port, 2026-12-20, signature-quiz pattern) ----------
+     Grounded in this page's real "Hybrid Coaching" programme card
+     (everything in 1:1 online coaching, plus one in-person session a month
+     at the HQ studio; the onlineHtml answer describes the same split).
+     HONESTY (hard rule): Kai NEVER invents prices (the $349/mo demo price is
+     NOT quoted in this quiz), outcomes, weight-loss numbers, guarantees,
+     availability, in-person slots held, session dates, or travel claims —
+     the quiz promises a personalized hybrid-coaching plan built around the
+     visitor's in-person focus + current training setup, and the coach
+     confirms the details (including how the monthly in-person session is
+     scheduled) on the free discovery call — no slot is held until the coach
+     confirms it.
+     ROUTER AUDIT 2026-12-20 (has() word-start semantics checked over every
+     router branch, in router order, before the trigger was written):
+     'hybrid' matches NO router keyword anywhere (it appears only in
+     pricingHtml/onlineHtml copy, the training quiz's QUIZ_PROGRAMMES list
+     and the schedule quiz's SCHED_FORMATS list — both chip lists are only
+     reachable inside their own quiz modes, whose dispatch above the router
+     sends input to quizStep/schedQuizStep before any branch is checked, so
+     those chips can never reach this trigger). The one hijack risk is the
+     training quiz's word-start 'quiz' match inside the chip value
+     'hybrid quiz' — hence the hybrid trigger sits FIRST among quiz
+     triggers, before the signature trigger and before every other branch.
+     Alias 'hybrid coaching quiz' is safe for the same reason (trigger runs
+     before the services branch's 'coaching' keyword). Bare 'hybrid',
+     'hybrid coaching' and 'in-person session' contain no 'quiz', so they
+     still reach exactly what they reached before (services branch via
+     'coaching' for 'hybrid coaching'; the human branch via word-start
+     'person' inside 'in-person'; graceful fallback for bare 'hybrid');
+     bare 'quiz' still starts the training quiz; every prior quiz phrase
+     still starts its own quiz; 'quiz about hybrid' (reversed phrase)
+     starts the training quiz — only the exact phrases 'hybrid quiz' /
+     'hybrid coaching quiz' start this quiz. Q1/Q2 chips contain zero
+     router keywords and are safe either way because the mode dispatch
+     above the router sends quiz-mode input to hybridQuizStep before any
+     branch is checked. Rejected candidates: small-group/group quiz
+     ('group' info branch + 'Small group'/'Small-group coaching' Q1 chips
+     in schedule/trial quizzes + max-6 availability implication), online /
+     1:1 quiz ('online'/'1:1' info branches + '1:1 online' schedule Q1 chip
+     + overlaps the training quiz's programme pick), check-in quiz
+     ('Weekly check-ins' nutrition Q2 chip + 'App-only check-ins' schedule
+     Q1 chip + overlaps nutrition quiz), discovery-call quiz ('discovery'
+     booking keyword + overlaps consult-prep quiz), form-check/app quiz
+     (single copy lines, no programme card; 'app based'/'appointment'
+     word-start neighbours). */
+  var HYBRID_FOCUS = ['Form & technique checks', 'Heavy lift sessions', 'Progress check & plan update', 'Meeting my coach face to face'];
+  var HYBRID_SETUP = ['Mostly solo at a gym', 'Home workouts', 'Classes with others', 'Not training yet'];
+
+  function startHybridQuiz() {
+    S.mode = 'hybridquiz'; S.step = 0; S.hybridquiz = {};
+    return say('<b>&#9889; The 60-second hybrid quiz!</b><br><br>' +
+      'Two quick questions and I&rsquo;ll build your <b>hybrid profile</b> &mdash; then the coach puts together a <b>personalized hybrid-coaching plan</b> built around what you want your monthly in-person session to focus on and how you train the rest of the time, so the online coaching and the in-person session work as one plan. No spam, no guesswork.<br><br>' +
+      '<b>First: what would you want the in-person session each month to focus on?</b>',
+      HYBRID_FOCUS.map(function (c) { return { label: c }; }));
+  }
+
+  function hybridQuizStep(text) {
+    var t = text.trim();
+    if (S.step === 0) {
+      S.hybridquiz.focus = canonChoice(t, HYBRID_FOCUS); S.step = 1;
+      return say('Got it &mdash; <b>' + escapeHtml(S.hybridquiz.focus) + '</b>. &#9889;<br><br><b>And how does training mostly look for you</b> right now?',
+        HYBRID_SETUP.map(function (x) { return { label: x }; }));
+    }
+    if (S.step === 1) {
+      S.hybridquiz.setup = canonChoice(t, HYBRID_SETUP); S.step = 2;
+      return say('Noted &mdash; <b>' + escapeHtml(S.hybridquiz.setup) + '</b> it is. &#9889;<br><br><b>What&rsquo;s your name</b> for the hybrid profile?');
+    }
+    if (S.step === 2) {
+      if (t.length < 2 || t.length > 40) {
+        return say('And your <b>name</b> for the hybrid profile?');
+      }
+      S.hybridquiz.name = t; S.step = 3;
+      return say('Thanks, ' + escapeHtml(cap(t.split(' ')[0])) + '! And the best <b>number</b> to send your hybrid-coaching plan to?');
+    }
+    if (S.step === 3) {
+      var digits = t.replace(/\D/g, '');
+      if (digits.length < 7) {
+        return say('Hmm, that doesn\'t look like a complete number &mdash; mind double-checking it? <i>(digits only is fine)</i>');
+      }
+      S.hybridquiz.phone = t;
+      return finishHybridQuiz();
+    }
+  }
+
+  function finishHybridQuiz() {
+    var q = S.hybridquiz;
+    saveLead({
+      name: q.name,
+      phone: q.phone,
+      topic: 'Hybrid quiz — qualified lead',
+      details: 'In-person focus ' + q.focus + ' · Current setup ' + q.setup,
+      source: 'hybrid quiz'
+    });
+    S.mode = 'idle'; S.step = 0; S.hybridquiz = {};
+    return sayMany([
+      { html: '<b>&#9989; Quiz complete!</b> &#9889;<br><br>Here&rsquo;s your hybrid profile:' },
+      {
+        dash: [
+          ['In-person focus', q.focus],
+          ['Current setup', q.setup]
+        ]
+      },
+      {
+        html: 'The coach will put together your <b>personalized hybrid-coaching plan</b> built around your in-person focus and current setup and send it to your number &mdash; and on the free discovery call the coach confirms the details with you, including how the monthly in-person session is scheduled, so the plan fits your life instead of fighting it. ' +
+          'No invented promises here &mdash; no slot is held until the coach confirms it with you. ' +
+          'That&rsquo;s the whole point &mdash; <b>every visitor becomes a coaching conversation</b>, not a lead lost to the next coach. Anything else I can help with?',
+        chips: defaultChips()
+      }
+    ]);
+  }
+
   /* ---------- main router ---------- */
   function route(text) {
     var t = text.toLowerCase().trim();
@@ -1459,8 +1571,19 @@
     if (S.mode === 'strengthquiz') return strengthQuizStep(text);
     if (S.mode === 'competitionquiz') return competitionQuizStep(text);
     if (S.mode === 'signaturequiz') return signatureQuizStep(text);
+    if (S.mode === 'hybridquiz') return hybridQuizStep(text);
     if (S.mode === 'review' && S.step === 1) return reviewStep(text);
 
+    /* 60-sec hybrid quiz: trigger FIRST among quiz triggers, before the
+       signature-quiz trigger (word-start 'quiz' would hijack the
+       'hybrid quiz' chip value) and before every other branch — 'hybrid'
+       matches no router keyword, so bare 'hybrid' still reaches the
+       graceful fallback, 'hybrid coaching' still reaches the services
+       branch and 'in-person session' still reaches the human branch
+       (word-start 'person'); only the full phrases 'hybrid quiz' /
+       'hybrid coaching quiz' start the quiz. See the ROUTER AUDIT in the
+       hybrid-quiz section above. */
+    if (has(t, 'hybrid quiz', 'hybrid coaching quiz')) return startHybridQuiz();
     /* 60-sec signature quiz: trigger FIRST among quiz triggers, before the
        competition-quiz trigger (word-start 'quiz' would hijack the
        'signature quiz' chip value) and before the signatureHtml info branch
