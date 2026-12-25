@@ -401,6 +401,7 @@
       { label: '&#127942; 60-sec competition quiz', value: 'competition quiz' },
       { label: '&#128293; 60-sec signature quiz', value: 'signature quiz' },
       { label: '&#9889; 60-sec hybrid quiz', value: 'hybrid quiz' },
+      { label: '&#129517; 60-sec accountability quiz', value: 'accountability quiz' },
       { label: '&#128170; Programmes &amp; prices' },
       { label: '&#128197; Book a free discovery call' },
       { label: '&#127769; After-hours demo' },
@@ -1555,6 +1556,100 @@
     ]);
   }
 
+  /* ---------- 60-sec accountability quiz (fleet twelfth-quiz port, 2026-12-25) ----------
+     Grounded in the page's real coaching promise: weekly check-ins, plan
+     adjustments, direct coach access, "a plan you'll actually follow".
+     No invented prices, outcomes, weight-loss numbers, guarantees,
+     availability, or start dates — the quiz quotes no demo price at all.
+     ROUTER AUDIT 2026-12-25: 'accountability' appears ZERO times in
+     widget.js/index.html pre-port (grep-verified) and matches no router
+     keyword; the chip value 'accountability quiz' contains 'quiz', so the
+     training quiz's word-start 'quiz' match would hijack it (the
+     2026-10-20 'buy' bug class) — hence the trigger sits FIRST among quiz
+     triggers, before the hybrid trigger and every other branch. Bare
+     'accountability' reaches the graceful fallback; bare 'quiz' still
+     starts the training quiz; reversed 'quiz about accountability' starts
+     the training quiz; every prior quiz phrase still starts its own quiz.
+     Q1/Q2 chip labels contain zero router keywords (checked against the
+     full keyword list) and are safe either way because the mode dispatch
+     sends quiz-mode input to accountabilityQuizStep before any branch.
+     Rejected candidates: small-group/group/crew quiz ('group'/'crew' info
+     branch + Small-group Q1 chips + max-6 availability implication),
+     online/1:1 quiz (info branches + schedule Q1 chip + overlaps
+     training), check-in quiz (nutrition/schedule chips + overlaps
+     nutrition), morning/evening/weekend quiz (schedule Q2 time chips),
+     beginner quiz (booking goal keyword + prep/trial experience chips),
+     home/travel quiz (online branch neighbours, no programme card),
+     habit/mindset quiz (router-clean but vaguer lead intent than
+     accountability, which maps straight onto weekly check-ins),
+     cardio/endurance/mobility quiz (no programme card; mobility already
+     in recovery/trial chips). */
+  var ACCOUNT_DERAILS = ['Motivation fades fast', 'Busy weeks take over', 'Nobody checking in', 'Not sure what to do next'];
+  var ACCOUNT_SUPPORT = ['Weekly coach check-ins', 'A plan that adjusts', 'Someone to message', 'Clear weekly targets'];
+
+  function startAccountabilityQuiz() {
+    S.mode = 'accountabilityquiz'; S.step = 0; S.accountabilityquiz = {};
+    return say('<b>&#129517; The 60-second accountability quiz!</b><br><br>' +
+      'Two quick questions and I&rsquo;ll build your <b>accountability profile</b> &mdash; then the coach puts together a <b>personalized accountability plan</b> built around what usually derails you and the support that would actually keep you on track, so the plan fits your life instead of fighting it. No spam, no guesswork.<br><br>' +
+      '<b>First: what usually derails your training?</b>',
+      ACCOUNT_DERAILS.map(function (c) { return { label: c }; }));
+  }
+
+  function accountabilityQuizStep(text) {
+    var t = text.trim();
+    if (S.step === 0) {
+      S.accountabilityquiz.derail = canonChoice(t, ACCOUNT_DERAILS); S.step = 1;
+      return say('Got it &mdash; <b>' + escapeHtml(S.accountabilityquiz.derail) + '</b>. &#129517;<br><br><b>And what support</b> would keep you on track best?',
+        ACCOUNT_SUPPORT.map(function (x) { return { label: x }; }));
+    }
+    if (S.step === 1) {
+      S.accountabilityquiz.support = canonChoice(t, ACCOUNT_SUPPORT); S.step = 2;
+      return say('Noted &mdash; <b>' + escapeHtml(S.accountabilityquiz.support) + '</b> it is. &#129517;<br><br><b>What&rsquo;s your name</b> for the accountability profile?');
+    }
+    if (S.step === 2) {
+      if (t.length < 2 || t.length > 40) {
+        return say('And your <b>name</b> for the accountability profile?');
+      }
+      S.accountabilityquiz.name = t; S.step = 3;
+      return say('Thanks, ' + escapeHtml(cap(t.split(' ')[0])) + '! And the best <b>number</b> to send your accountability plan to?');
+    }
+    if (S.step === 3) {
+      var digits = t.replace(/\D/g, '');
+      if (digits.length < 7) {
+        return say('Hmm, that doesn\'t look like a complete number &mdash; mind double-checking it? <i>(digits only is fine)</i>');
+      }
+      S.accountabilityquiz.phone = t;
+      return finishAccountabilityQuiz();
+    }
+  }
+
+  function finishAccountabilityQuiz() {
+    var q = S.accountabilityquiz;
+    saveLead({
+      name: q.name,
+      phone: q.phone,
+      topic: 'Accountability quiz — qualified lead',
+      details: 'Derails ' + q.derail + ' · Support ' + q.support,
+      source: 'accountability quiz'
+    });
+    S.mode = 'idle'; S.step = 0; S.accountabilityquiz = {};
+    return sayMany([
+      { html: '<b>&#9989; Quiz complete!</b> &#129517;<br><br>Here&rsquo;s your accountability profile:' },
+      {
+        dash: [
+          ['Derails', q.derail],
+          ['Support', q.support]
+        ]
+      },
+      {
+        html: 'The coach will put together your <b>personalized accountability plan</b> built around what derails you and the support you picked, and send it to your number &mdash; and on the free discovery call the coach confirms the details with you, so the check-ins and plan adjustments fit your week instead of fighting it. ' +
+          'No invented promises here &mdash; no slot is held until the coach confirms it with you. ' +
+          'That&rsquo;s the whole point &mdash; <b>every visitor becomes a coaching conversation</b>, not a lead lost to the next coach. Anything else I can help with?',
+        chips: defaultChips()
+      }
+    ]);
+  }
+
   /* ---------- main router ---------- */
   function route(text) {
     var t = text.toLowerCase().trim();
@@ -1572,6 +1667,7 @@
     if (S.mode === 'competitionquiz') return competitionQuizStep(text);
     if (S.mode === 'signaturequiz') return signatureQuizStep(text);
     if (S.mode === 'hybridquiz') return hybridQuizStep(text);
+    if (S.mode === 'accountabilityquiz') return accountabilityQuizStep(text);
     if (S.mode === 'review' && S.step === 1) return reviewStep(text);
 
     /* 60-sec hybrid quiz: trigger FIRST among quiz triggers, before the
@@ -1583,6 +1679,14 @@
        (word-start 'person'); only the full phrases 'hybrid quiz' /
        'hybrid coaching quiz' start the quiz. See the ROUTER AUDIT in the
        hybrid-quiz section above. */
+    /* 60-sec accountability quiz: trigger FIRST among quiz triggers, before
+       the hybrid-quiz trigger (word-start 'quiz' would hijack the
+       'accountability quiz' chip value) and before every other branch —
+       'accountability' matches no router keyword, so bare 'accountability'
+       still reaches the graceful fallback; only the full phrase
+       'accountability quiz' starts the quiz. See the ROUTER AUDIT in the
+       accountability-quiz section above. */
+    if (has(t, 'accountability quiz')) return startAccountabilityQuiz();
     if (has(t, 'hybrid quiz', 'hybrid coaching quiz')) return startHybridQuiz();
     /* 60-sec signature quiz: trigger FIRST among quiz triggers, before the
        competition-quiz trigger (word-start 'quiz' would hijack the
