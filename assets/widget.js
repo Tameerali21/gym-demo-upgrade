@@ -402,6 +402,7 @@
       { label: '&#128293; 60-sec signature quiz', value: 'signature quiz' },
       { label: '&#9889; 60-sec hybrid quiz', value: 'hybrid quiz' },
       { label: '&#129517; 60-sec accountability quiz', value: 'accountability quiz' },
+      { label: '&#128257; 60-sec consistency quiz', value: 'consistency quiz' },
       { label: '&#128170; Programmes &amp; prices' },
       { label: '&#128197; Book a free discovery call' },
       { label: '&#127769; After-hours demo' },
@@ -1650,6 +1651,98 @@
     ]);
   }
 
+  /* ---------- 60-sec consistency quiz (fleet thirteenth-quiz port, 2026-12-30) ----------
+     Grounded in the page's real coaching promise: weekly check-ins, plan
+     adjustments, direct coach access, "a plan you'll actually follow".
+     No invented prices, outcomes, weight-loss numbers, guarantees,
+     availability, or start dates — the quiz quotes no demo price at all.
+     ROUTER AUDIT 2026-12-30: 'consistency' appears ZERO times in
+     widget.js/index.html pre-port (grep-verified) and matches no router
+     keyword; the chip value 'consistency quiz' contains 'quiz', so the
+     training quiz's word-start 'quiz' match would hijack it (the
+     2026-10-20 'buy' bug class) — hence the trigger sits FIRST among quiz
+     triggers, before the accountability trigger and every other branch.
+     Bare 'consistency' reaches the graceful fallback; 'consistency
+     coaching' reaches the services branch ('coaching' keyword); bare
+     'quiz' still starts the training quiz; reversed 'quiz about
+     consistency' starts the training quiz; every prior quiz phrase still
+     starts its own quiz. Q1/Q2 chip labels contain zero router keywords
+     (checked against the full keyword list) and are safe either way
+     because the mode dispatch sends quiz-mode input to
+     consistencyQuizStep before any branch. Q1 'Returning after a break'
+     (not 'Back after a break', an exact substring of the trial-class Q1
+     chip 'Coming back after a break').
+     Rejected candidates: plateau quiz (stall-diagnosis implication),
+     confidence/energy quiz (vague / recovery blur), flexibility/posture/
+     balance quiz (no programme card, injury blur), comeback/restart quiz
+     ('start' booking keyword), lifestyle/stress quiz (vague / medical
+     blur), habit/mindset quiz (previously rejected, in comments). */
+  var CONSIST_RHYTHMS = ['Train most weeks', 'On and off', 'Returning after a break', 'Just getting going'];
+  var CONSIST_HELPS = ['A simple weekly target', 'Sessions that fit busy days', 'A plan for missed days', 'Someone expecting me'];
+
+  function startConsistencyQuiz() {
+    S.mode = 'consistencyquiz'; S.step = 0; S.consistencyquiz = {};
+    return say('<b>&#128257; The 60-second consistency quiz!</b><br><br>' +
+      'Two quick questions and I&rsquo;ll build your <b>consistency profile</b> &mdash; then the coach puts together a <b>personalized consistency plan</b> built around your current rhythm and what would actually help you keep showing up, so the plan fits your life instead of fighting it. No spam, no guesswork.<br><br>' +
+      '<b>First: how does your training rhythm look right now?</b>',
+      CONSIST_RHYTHMS.map(function (c) { return { label: c }; }));
+  }
+
+  function consistencyQuizStep(text) {
+    var t = text.trim();
+    if (S.step === 0) {
+      S.consistencyquiz.rhythm = canonChoice(t, CONSIST_RHYTHMS); S.step = 1;
+      return say('Got it &mdash; <b>' + escapeHtml(S.consistencyquiz.rhythm) + '</b>. &#128257;<br><br><b>And what would help</b> you stay consistent best?',
+        CONSIST_HELPS.map(function (x) { return { label: x }; }));
+    }
+    if (S.step === 1) {
+      S.consistencyquiz.helps = canonChoice(t, CONSIST_HELPS); S.step = 2;
+      return say('Noted &mdash; <b>' + escapeHtml(S.consistencyquiz.helps) + '</b> it is. &#128257;<br><br><b>What&rsquo;s your name</b> for the consistency profile?');
+    }
+    if (S.step === 2) {
+      if (t.length < 2 || t.length > 40) {
+        return say('And your <b>name</b> for the consistency profile?');
+      }
+      S.consistencyquiz.name = t; S.step = 3;
+      return say('Thanks, ' + escapeHtml(cap(t.split(' ')[0])) + '! And the best <b>number</b> to send your consistency plan to?');
+    }
+    if (S.step === 3) {
+      var digits = t.replace(/\D/g, '');
+      if (digits.length < 7) {
+        return say('Hmm, that doesn\'t look like a complete number &mdash; mind double-checking it? <i>(digits only is fine)</i>');
+      }
+      S.consistencyquiz.phone = t;
+      return finishConsistencyQuiz();
+    }
+  }
+
+  function finishConsistencyQuiz() {
+    var q = S.consistencyquiz;
+    saveLead({
+      name: q.name,
+      phone: q.phone,
+      topic: 'Consistency quiz — qualified lead',
+      details: 'Rhythm ' + q.rhythm + ' · Helps ' + q.helps,
+      source: 'consistency quiz'
+    });
+    S.mode = 'idle'; S.step = 0; S.consistencyquiz = {};
+    return sayMany([
+      { html: '<b>&#9989; Quiz complete!</b> &#128257;<br><br>Here&rsquo;s your consistency profile:' },
+      {
+        dash: [
+          ['Rhythm', q.rhythm],
+          ['Helps', q.helps]
+        ]
+      },
+      {
+        html: 'The coach will put together your <b>personalized consistency plan</b> built around your rhythm and what helps you keep showing up, and send it to your number &mdash; and on the free discovery call the coach confirms the details with you, so the weekly targets and check-ins fit your week instead of fighting it. ' +
+          'No invented promises here &mdash; no slot is held until the coach confirms it with you. ' +
+          'That&rsquo;s the whole point &mdash; <b>every visitor becomes a coaching conversation</b>, not a lead lost to the next coach. Anything else I can help with?',
+        chips: defaultChips()
+      }
+    ]);
+  }
+
   /* ---------- main router ---------- */
   function route(text) {
     var t = text.toLowerCase().trim();
@@ -1668,6 +1761,7 @@
     if (S.mode === 'signaturequiz') return signatureQuizStep(text);
     if (S.mode === 'hybridquiz') return hybridQuizStep(text);
     if (S.mode === 'accountabilityquiz') return accountabilityQuizStep(text);
+    if (S.mode === 'consistencyquiz') return consistencyQuizStep(text);
     if (S.mode === 'review' && S.step === 1) return reviewStep(text);
 
     /* 60-sec hybrid quiz: trigger FIRST among quiz triggers, before the
@@ -1686,6 +1780,15 @@
        still reaches the graceful fallback; only the full phrase
        'accountability quiz' starts the quiz. See the ROUTER AUDIT in the
        accountability-quiz section above. */
+    /* 60-sec consistency quiz: trigger FIRST among quiz triggers, before
+       the accountability-quiz trigger (word-start 'quiz' would hijack the
+       'consistency quiz' chip value) and before every other branch —
+       'consistency' matches no router keyword, so bare 'consistency'
+       still reaches the graceful fallback and 'consistency coaching'
+       still reaches the services branch; only the full phrase
+       'consistency quiz' starts the quiz. See the ROUTER AUDIT in the
+       consistency-quiz section above. */
+    if (has(t, 'consistency quiz')) return startConsistencyQuiz();
     if (has(t, 'accountability quiz')) return startAccountabilityQuiz();
     if (has(t, 'hybrid quiz', 'hybrid coaching quiz')) return startHybridQuiz();
     /* 60-sec signature quiz: trigger FIRST among quiz triggers, before the
